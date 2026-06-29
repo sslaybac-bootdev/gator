@@ -1,26 +1,39 @@
 package main
 
 import (
-	"fmt"
 	"gator/internal/config"
 	"log"
+	"os"
 )
 
+type state struct {
+	cfg *config.Config
+}
+
 func main() {
-	cfg, err := config.Read()
+	st := state{}
+	c, err := config.Read()
 	if err != nil {
 		log.Fatal("Error reading initial configuration.")
 	}
+	st.cfg = &c
 
-	err = cfg.SetUser("mike")
-	if err != nil {
-		log.Fatal("Error configuring username")
+	cmds := commands{
+		handlers: make(map[string]func(*state, command) error),
 	}
 
-	cfg, err = config.Read()
-	if err != nil {
-		log.Fatal("Error reading updated configuration.")
-	}
+	cmds.register("login", handlerLogin)
 
-	fmt.Printf("%v\n", cfg)
+	args := os.Args
+	if len(args) < 2 {
+		log.Fatal("No command specified")
+	}
+	action := command{
+		name: args[1],
+		args: args[2:],
+	}
+	err = cmds.run(&st, action)
+	if err != nil {
+		log.Fatalf("Error running command: %v", err)
+	}
 }
