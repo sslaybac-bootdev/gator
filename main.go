@@ -44,6 +44,8 @@ func main() {
 	cmds.register("reset", handlerReset)
 	cmds.register("users", handlerGetUsers)
 	cmds.register("agg", handlerFetchFeed)
+	cmds.register("addfeed", handlerAddFeed)
+	cmds.register("feeds", handlerListFeed)
 
 	//Collect CLI arguments
 	args := os.Args
