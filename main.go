@@ -46,6 +46,8 @@ func main() {
 	cmds.register("agg", handlerFetchFeed)
 	cmds.register("addfeed", handlerAddFeed)
 	cmds.register("feeds", handlerListFeed)
+	cmds.register("follow", handlerFollow)
+	cmds.register("following", handlerFollowList)
 
 	//Collect CLI arguments
 	args := os.Args
