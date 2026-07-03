@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"gator/internal/database"
@@ -62,16 +63,57 @@ func handlerAddFeed(s *state, cmd command, user database.User) error {
 	return nil
 }
 
-func handlerFetchFeed(s *state, cmd command) error {
-	defaultUrl := "https://www.wagslane.dev/index.xml"
-
-	feed, err := fetchFeed(context.Background(), defaultUrl)
+func scrapeFeeds(s *state) error {
+	feed, err := s.db.GetNextFeedToFetch(context.Background())
 	if err != nil {
 		return err
 	}
 
-	fmt.Printf("%v\n", feed)
+	timestamp := time.Now()
+	ts_null := sql.NullTime{
+		Time:  timestamp,
+		Valid: true,
+	}
+
+	params := database.MarkFeedFetchedParams{
+		UpdatedAt:     timestamp,
+		LastFetchedAt: ts_null,
+		ID:            feed.ID,
+	}
+
+	err = s.db.MarkFeedFetched(context.Background(), params)
+	if err != nil {
+		return err
+	}
+
+	feed_data, err := fetchFeed(context.Background(), feed.Url)
+	if err != nil {
+		return err
+	}
+
+	for _, item := range feed_data.Channel.Item {
+		fmt.Printf("%s\n", item.Title)
+	}
+
 	return nil
+}
+func handlerAgg(s *state, cmd command) error {
+	if len(cmd.args) != 1 {
+		return errors.New("follow: must provide feed refresh rate (eg 1m)")
+	}
+	timeBetweenReqs := cmd.args[0]
+	refreshRate, err := time.ParseDuration(timeBetweenReqs)
+	if err != nil {
+		return err
+	}
+
+	ticker := time.NewTicker(refreshRate)
+	for ; ; <-ticker.C {
+		err = scrapeFeeds(s)
+		if err != nil {
+			return err
+		}
+	}
 }
 
 func handlerFollow(s *state, cmd command, user database.User) error {
