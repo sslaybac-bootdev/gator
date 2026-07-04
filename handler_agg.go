@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"gator/internal/database"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
 
 func handlerListFeed(s *state, cmd command) error {
@@ -63,6 +65,61 @@ func handlerAddFeed(s *state, cmd command, user database.User) error {
 	return nil
 }
 
+func parseDate(dateStr string) (time.Time, error) {
+	formats := []string{
+		time.RFC1123Z,
+		time.RFC1123,
+		// add more if you encounter them
+	}
+	for _, format := range formats {
+		t, err := time.Parse(format, dateStr)
+		if err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("could not parse date: %s", dateStr)
+}
+
+func storePost(s *state, post RSSItem, f database.Feed) error {
+
+	id := uuid.New()
+	timestamp := time.Now()
+	title := post.Title
+	url := post.Link
+	desc := post.Description
+
+	pub_time := sql.NullTime{}
+	pub, err := parseDate(post.PubDate)
+	if err == nil {
+		pub_time = sql.NullTime{
+			Time:  pub,
+			Valid: true,
+		}
+	}
+
+	params := database.CreatePostParams{
+		ID:          id,
+		CreatedAt:   timestamp,
+		UpdatedAt:   timestamp,
+		Title:       sql.NullString{String: title, Valid: true},
+		Url:         url,
+		Description: sql.NullString{String: desc, Valid: true},
+		PublishedAt: pub_time,
+		FeedID:      f.ID,
+	}
+
+	s.db.CreatePost(context.Background(), params)
+	if err != nil {
+		if pqErr, ok := err.(*pq.Error); ok && pqErr.Code == "23505" {
+			// duplicate URL, ignore it
+		} else {
+			return err
+		}
+	}
+
+	return nil
+}
+
 func scrapeFeeds(s *state) error {
 	feed, err := s.db.GetNextFeedToFetch(context.Background())
 	if err != nil {
@@ -92,7 +149,10 @@ func scrapeFeeds(s *state) error {
 	}
 
 	for _, item := range feed_data.Channel.Item {
-		fmt.Printf("%s\n", item.Title)
+		err = storePost(s, item, feed)
+		if err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -170,4 +230,30 @@ func handlerFollowList(s *state, cmd command, user database.User) error {
 	}
 	return nil
 
+}
+
+func handlerBrowse(s *state, cmd command, user database.User) error {
+	var err error
+	limit := 2
+	if len(cmd.args) == 1 {
+		limit, err = strconv.Atoi(cmd.args[0])
+		if err != nil {
+			return err
+		}
+	}
+
+	params := database.GetPostsForUserParams{
+		UserID: user.ID,
+		Limit:  int32(limit),
+	}
+
+	posts, err := s.db.GetPostsForUser(context.Background(), params)
+	if err != nil {
+		return err
+	}
+
+	for _, p := range posts {
+		fmt.Printf("%+v\n", p)
+	}
+	return nil
 }

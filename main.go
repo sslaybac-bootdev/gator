@@ -49,6 +49,7 @@ func main() {
 	cmds.register("follow", middlewareLoggedIn(handlerFollow))
 	cmds.register("unfollow", middlewareLoggedIn(handlerUnfollow))
 	cmds.register("following", middlewareLoggedIn(handlerFollowList))
+	cmds.register("browse", middlewareLoggedIn(handlerBrowse))
 
 	//Collect CLI arguments
 	args := os.Args
